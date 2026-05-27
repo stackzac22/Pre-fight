@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Evil Fleet</string>
+    <string name="device_status_online">Online</string>
+    <string name="device_status_offline">Offline</string>
+    <string name="device_type_cardputer">Cardputer ADV</string>
+    <string name="device_type_atoms3">Atom S3</string>
+    <string name="device_type_esp32c5">ESP32 C5</string>
+    <string name="button_scan">Scan for Devices</string>
+    <string name="button_stop">Stop Scanning</string>
+    <string name="button_refresh">Refresh</string>
+    <string name="scanning">Scanning for devices...</string>
+    <string name="no_devices">No devices found</string>
+</resources>

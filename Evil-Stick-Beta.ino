@@ -1869,6 +1869,7 @@ void createCaptivePortal() {
       html += "<a href='javascript:void(0);' onclick='this.href=\"/credentials?pass=\"+document.getElementsByName(\"pass\")[0].value'>Credentials</a>";
       html += "<a href='javascript:void(0);' onclick='this.href=\"/uploadhtmlfile?pass=\"+document.getElementsByName(\"pass\")[0].value'>Upload File On SD</a>";
       html += "<a href='javascript:void(0);' onclick='this.href=\"/check-sd-file?pass=\"+document.getElementsByName(\"pass\")[0].value'>Check SD File</a>";
+      html += "<a href='javascript:void(0);' onclick='this.href=\"/sd-status?pass=\"+document.getElementsByName(\"pass\")[0].value'>SD Status</a>";
       html += "<a href='javascript:void(0);' onclick='this.href=\"/setup-portal?pass=\"+document.getElementsByName(\"pass\")[0].value'>Setup Portal</a>";
       html += "<a href='javascript:void(0);' onclick='this.href=\"/monitor-status?pass=\"+document.getElementsByName(\"pass\")[0].value'>Monitor Status</a>";  // Lien vers Monitor Status
       html += "</form></div></body></html>";
@@ -2220,6 +2221,35 @@ void createCaptivePortal() {
       String ramUsage = getRamUsage();
       String batteryLevel = getBatteryLevel();
 
+      bool sdReady = false;
+      String sdCardType = "Unknown";
+      String sdTotal = "N/A";
+      String sdUsed = "N/A";
+      String sdFree = "N/A";
+
+      if (SD.begin(SD_CS, *SD_SPI)) {
+          sdReady = true;
+          int type = SD.cardType();
+          switch (type) {
+            case CARD_NONE: sdCardType = "None"; break;
+            case CARD_MMC: sdCardType = "MMC"; break;
+            case CARD_SD: sdCardType = "SD"; break;
+            case CARD_SDHC: sdCardType = "SDHC"; break;
+            default: sdCardType = "Unknown"; break;
+          }
+          uint64_t totalBytes = SD.totalBytes();
+          uint64_t usedBytes = SD.usedBytes();
+          uint64_t freeBytes = totalBytes > usedBytes ? totalBytes - usedBytes : 0;
+          auto formatSize = [&](uint64_t bytes) {
+              if (bytes >= 1024ULL * 1024ULL * 1024ULL) return String(bytes / (1024ULL * 1024ULL * 1024ULL)) + " GB";
+              if (bytes >= 1024ULL * 1024ULL) return String(bytes / (1024ULL * 1024ULL)) + " MB";
+              if (bytes >= 1024ULL) return String(bytes / 1024ULL) + " KB";
+              return String(bytes) + " B";
+          };
+          sdTotal = formatSize(totalBytes);
+          sdUsed = formatSize(usedBytes);
+          sdFree = formatSize(freeBytes);
+      }
 
       // Génération du HTML pour afficher les informations
       String html = "<!DOCTYPE html><html><head><style>";
@@ -2245,12 +2275,75 @@ void createCaptivePortal() {
       html += "<div class='info'><span class='label'>Stack Left:</span><span class='value'>" + stackLeft + " KB</span></div>";
       html += "<div class='info'><span class='label'>RAM Usage:</span><span class='value'>" + ramUsage + " MB</span></div>";
       html += "<div class='info'><span class='label'>Battery Level:</span><span class='value'>" + batteryLevel + "%</span></div>";
+      html += "<div class='info'><span class='label'>SD mounted:</span><span class='value'>" + String(sdReady ? "Yes" : "No") + "</span></div>";
+      html += "<div class='info'><span class='label'>SD type:</span><span class='value'>" + sdCardType + "</span></div>";
+      html += "<div class='info'><span class='label'>SD total:</span><span class='value'>" + sdTotal + "</span></div>";
+      html += "<div class='info'><span class='label'>SD used:</span><span class='value'>" + sdUsed + "</span></div>";
+      html += "<div class='info'><span class='label'>SD free:</span><span class='value'>" + sdFree + "</span></div>";
+      html += "<div style='text-align:center;margin-top:14px;'><a class='button' href='/monitor-status?pass=" + password + "'>Refresh</a></div>";
   
       // Pied de page
       html += "<div class='footer'>Time Up: " + String(millis() / 1000) + " seconds</div>";
       html += "</div>";
       html += "</body></html>";
   
+      server.send(200, "text/html", html);
+  });
+
+  server.on("/sd-status", HTTP_GET, []() {
+      String password = server.arg("pass");
+      if (password != accessWebPassword) {
+          server.send(403, "text/html", "<html><body><p>Unauthorized.</p><script>setTimeout(function(){window.history.back();}, 1000);</script></body></html>");
+          return;
+      }
+
+      bool sdReady = false;
+      String cardType = "Unknown";
+      uint64_t totalBytes = 0;
+      uint64_t usedBytes = 0;
+      uint64_t freeBytes = 0;
+
+      if (SD.begin(SD_CS, *SD_SPI)) {
+          sdReady = true;
+          int type = SD.cardType();
+          switch (type) {
+            case CARD_NONE: cardType = "None"; break;
+            case CARD_MMC: cardType = "MMC"; break;
+            case CARD_SD: cardType = "SD"; break;
+            case CARD_SDHC: cardType = "SDHC"; break;
+            default: cardType = "Unknown"; break;
+          }
+          totalBytes = SD.totalBytes();
+          usedBytes = SD.usedBytes();
+          freeBytes = totalBytes > usedBytes ? totalBytes - usedBytes : 0;
+      }
+
+      auto formatSize = [&](uint64_t bytes) {
+          if (bytes >= 1024ULL * 1024ULL * 1024ULL) return String(bytes / (1024ULL * 1024ULL * 1024ULL)) + " GB";
+          if (bytes >= 1024ULL * 1024ULL) return String(bytes / (1024ULL * 1024ULL)) + " MB";
+          if (bytes >= 1024ULL) return String(bytes / 1024ULL) + " KB";
+          return String(bytes) + " B";
+      };
+
+      String html = "<!DOCTYPE html><html><head><style>";
+      html += "body{font-family:sans-serif;background:#f0f0f0;padding:20px;}";
+      html += ".container{max-width:520px;margin:0 auto;background:#fff;padding:24px;border-radius:12px;box-shadow:0 10px 24px rgba(0,0,0,0.12);}";
+      html += ".header{text-align:center;margin-bottom:18px;}";
+      html += ".info{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:10px;padding:12px;border:1px solid #e1e4e8;border-radius:8px;background:#fafbfc;}";
+      html += ".label{font-weight:700;color:#333;}";
+      html += ".value{color:#555;text-align:right;}";
+      html += "a.button{display:inline-block;margin-top:16px;padding:10px 16px;background:#007bff;color:#fff;border-radius:8px;text-decoration:none;}";
+      html += "</style></head><body><div class='container'>";
+      html += "<div class='header'><h2>SD Card Status</h2></div>";
+      html += "<div class='info'><span class='label'>SD mounted</span><span class='value'>" + String(sdReady ? "Yes" : "No") + "</span></div>";
+      html += "<div class='info'><span class='label'>Card type</span><span class='value'>" + cardType + "</span></div>";
+      html += "<div class='info'><span class='label'>Total size</span><span class='value'>" + (sdReady ? formatSize(totalBytes) : "N/A") + "</span></div>";
+      html += "<div class='info'><span class='label'>Used size</span><span class='value'>" + (sdReady ? formatSize(usedBytes) : "N/A") + "</span></div>";
+      html += "<div class='info'><span class='label'>Free size</span><span class='value'>" + (sdReady ? formatSize(freeBytes) : "N/A") + "</span></div>";
+      html += "<div class='info'><span class='label'>Root directory</span><span class='value'>" + (SD.exists("/") ? "Accessible" : "Not accessible") + "</span></div>";
+      html += "<a class='button' href='/check-sd-file?pass=" + password + "'>Browse SD Files</a>";
+      html += "</div></body></html>";
+
       server.send(200, "text/html", html);
   });
 
